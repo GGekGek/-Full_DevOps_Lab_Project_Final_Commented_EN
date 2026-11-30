@@ -1,42 +1,34 @@
 /**
- * Express app configuration.
- * Responsibilities:
- *  - Base routes (/, /health)
- *  - Auto-mount all routers in src/routes/auto/*.route.js
- *  - Global error handler (consistent JSON for errors)
+ * Express app configuration (MVC):
+ *  - models/       Mongoose schemas, middleware and query helpers (data + database access)
+ *  - controllers/  business logic, input validation, responses
+ *  - routes/       only map URLs to controller functions
+ * The app does not connect to MongoDB itself: src/index.js does (and the tests do),
+ * so importing the app never opens a connection or a port.
  */
 import express from 'express'
-import fs from 'node:fs'
-import path from 'node:path'
-import { fileURLToPath, pathToFileURL } from 'node:url'
-import { errorHandler } from './utils/errorHandler.js'
-
-const __filename = fileURLToPath(import.meta.url)
-const __dirname = path.dirname(__filename)
+import systemRoutes from './routes/system.routes.js'
+import studentRoutes from './routes/student.routes.js'
+import companyRoutes from './routes/company.routes.js'
+import offerRoutes from './routes/offer.routes.js'
+import applicationRoutes from './routes/application.routes.js'
+import monitoringRoutes from './routes/monitoring.routes.js'
+import { errorHandler, httpError } from './utils/errorHandler.js'
 
 const app = express()
 
-// Parse JSON bodies before handling requests (needed by POST routes).
-// A malformed body raises a 400 error handled by errorHandler below.
+// Parse JSON bodies (a malformed body becomes a 400 in errorHandler).
 app.use(express.json())
 
-// Simple root + health endpoints
-app.get('/', (_req, res) => res.json({ ok: true, message: 'Hello from CI/CD demo 👋' }))
-app.get('/health', (_req, res) => res.status(200).send('OK'))
+app.use('/', systemRoutes)
+app.use('/api/students', studentRoutes)
+app.use('/api/companies', companyRoutes)
+app.use('/api/offers', offerRoutes)
+app.use('/api/applications', applicationRoutes)
+app.use('/api/monitoring', monitoringRoutes)
 
-// Auto-mount all routers placed under src/routes/auto
-const autoDir = path.join(__dirname, 'routes', 'auto')
-if (fs.existsSync(autoDir)) {
-  const files = fs.readdirSync(autoDir).filter(f => f.endsWith('.route.js'))
-  for (const f of files) {
-    const full = path.join(autoDir, f)
-    // Dynamic import (not require) so routes share the same module instances
-    // as the rest of the app and tests, and are counted in coverage.
-    const mod = await import(pathToFileURL(full).href)
-    const router = mod.default || mod
-    if (router) app.use('/', router)
-  }
-}
+// Unknown route: same JSON error shape as every other error.
+app.use((_req, _res, next) => next(httpError(404, 'Route not found')))
 
 // Global error middleware last
 app.use(errorHandler)

@@ -1,20 +1,14 @@
 /**
- * School monitoring — epic "School Monitoring" (SCRUM-10), story SCRUM-43.
- * User stories covered: view students and their internship status (SCRUM-30),
- * identify students without an internship (SCRUM-31).
- *
- * Read-only: the internship status is computed from the applications,
- * so it can never be out of sync with them.
+ * School monitoring: epic "School Monitoring" (SCRUM-10), stories SCRUM-30, 31, 43.
+ * The internship status is computed from the applications, so it can never
+ * be out of sync with them. Pure functions: the controller loads the data.
  */
-import { listStudents } from './students.js'
-import { listApplications } from './applications.js'
-
 export const INTERNSHIP_STATUSES = ['placed', 'applying', 'searching']
 
 /**
- * placed    → at least one accepted application
- * applying  → no accepted application, at least one pending
- * searching → nothing in progress: the school should help this student (SCRUM-31)
+ * placed    : at least one accepted application
+ * applying  : no accepted application, at least one pending
+ * searching : nothing in progress, the school should help this student (SCRUM-31)
  */
 export function internshipStatus (applications) {
   if (applications.some(a => a.status === 'accepted')) return 'placed'
@@ -22,20 +16,23 @@ export function internshipStatus (applications) {
   return 'searching'
 }
 
-/** Every student with their internship status, optionally filtered by status and/or program. */
-export function listStudentStatuses ({ status, program } = {}) {
-  return listStudents({ program })
+/**
+ * One row per student. `applications` are application views
+ * (see utils/views.js), so they already carry offerTitle and companyName.
+ */
+export function buildStudentStatuses (students, applications, { status } = {}) {
+  return students
     .map(student => {
-      const applications = listApplications({ studentId: student.id })
-      const accepted = applications.find(a => a.status === 'accepted')
+      const own = applications.filter(a => String(a.studentId) === String(student.id))
+      const accepted = own.find(a => a.status === 'accepted')
       return {
         studentId: student.id,
         studentName: `${student.firstName} ${student.lastName}`,
         program: student.program,
-        internshipStatus: internshipStatus(applications),
-        applications: applications.length,
+        internshipStatus: internshipStatus(own),
+        applications: own.length,
         internship: accepted ? { offerTitle: accepted.offerTitle, companyName: accepted.companyName } : null
       }
     })
-    .filter(s => status === undefined || s.internshipStatus === status)
+    .filter(row => status === undefined || row.internshipStatus === status)
 }
