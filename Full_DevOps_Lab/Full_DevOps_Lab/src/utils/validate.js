@@ -8,6 +8,8 @@
  * - validate(body, schema, { partial: true }) → for PUT: at least one known field
  * Both return an error message (→ HTTP 400) or null when the body is valid.
  */
+import { isObjectId } from './text.js'
+
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const URL = /^https?:\/\/\S+$/
 
@@ -23,7 +25,7 @@ const rules = {
     check: (v, r) => Number.isInteger(v) && v >= (r.min ?? -Infinity) && v <= (r.max ?? Infinity),
     hint: r => `an integer between ${r.min} and ${r.max}`
   },
-  id: { check: v => Number.isInteger(Number(v)) && Number(v) > 0, hint: () => 'a positive integer id' },
+  id: { check: v => isObjectId(v), hint: () => 'a valid id (24 hexadecimal characters)' },
   enum: { check: (v, r) => r.values.includes(v), hint: r => `one of: ${r.values.join(', ')}` }
 }
 
@@ -47,14 +49,13 @@ export function validate (body, schema, { partial = false } = {}) {
   return null
 }
 
-/** Keeps only the schema's fields, trims strings and converts ids to numbers. */
+/** Keeps only the schema's fields and trims strings. */
 export function pick (body, schema) {
   const out = {}
   for (const [field, rule] of Object.entries(schema)) {
     const value = body?.[field]
     if (value === undefined) continue
-    if (rule.type === 'id') out[field] = Number(value)
-    else if (typeof value === 'string') out[field] = value.trim()
+    if (typeof value === 'string') out[field] = value.trim()
     else if (rule.type === 'stringArray') out[field] = value.map(s => s.trim())
     else out[field] = value
   }

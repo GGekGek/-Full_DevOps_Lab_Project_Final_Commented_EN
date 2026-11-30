@@ -1,14 +1,9 @@
-# DevOps Lab – Student Project (Node.js + Jira/GitHub + CI/CD)
+# Internship Application API (Node.js + MongoDB Atlas + Jira/GitHub + CI/CD)
 
-This repository is a **teaching template** for a 4-student DevOps mini-project.
-It demonstrates a realistic workflow: **PLAN (Jira) → CODE (Git/VS Code) → BUILD/TEST (GitHub Actions) → REVIEW (PRs) → DEPLOY (optional)**.
+REST API of the Internship Application (IAp) project, built during the Software Engineering labs.
+Workflow: **PLAN (Jira SCRUM) → CODE (Git/VS Code) → BUILD/TEST (GitHub Actions) → REVIEW (PRs)**.
 
-> **What you get here**
-> - Minimal **Express** API with auto-mounted routes
-> - **Vitest + Supertest** for integration & unit tests
-> - Coverage thresholds enforced in CI
-> - **GitHub Actions** workflow for lint + tests + coverage artifact
-> - Clear file layout for a team of 4
+Since Lab 7 the data lives in **MongoDB Atlas** (cluster `InternshipApplication`, database `iap`), accessed through **Mongoose** models, with an **MVC** structure (Model, Controller, Routes).
 
 ---
 
@@ -16,25 +11,43 @@ It demonstrates a realistic workflow: **PLAN (Jira) → CODE (Git/VS Code) → B
 
 ```bash
 npm ci
-npm run dev          # http://localhost:3000
-npm test -- --coverage
+cp .env.example .env      # then put the database user's password in MONGO_URI and MONGO_URI_TEST
+npm run seed              # loads the demo data into the "iap" database (deletes what was there)
+npm run dev               # prints "Connected to MongoDB: iap" then "API running at http://localhost:3000"
+npm run test:coverage     # unit + integration tests (integration tests use the "iap_test" database)
 ```
 
-Open `coverage/index.html` for a visual coverage report (locally).
+In Atlas, **Network Access** must allow your IP address (or `0.0.0.0/0` for the lab), otherwise the connection times out.
+
+---
+
+## Inspecting the database with mongosh
+
+Install the MongoDB shell (https://www.mongodb.com/try/download/shell), then:
+
+```bash
+mongosh "mongodb+srv://internshipapplication.bgfivor.mongodb.net/iap" --username <db_username>
+show dbs
+use iap
+show collections                       // applications, companies, offers, students
+db.students.find().pretty()
+db.offers.countDocuments({ status: "open" })
+db.applications.getIndexes()           // unique index on { studentId, offerId }
+```
 
 ---
 
 ## Routes
 
-- `GET /` – basic JSON greeting
-- `GET /health` – health check (200 OK)
-- `GET /version` – returns `{ version }` from `package.json`
-- `GET /info` – returns `{ name, version, node, uptime }`
-- `GET /boom` – triggers an error to test the global error handler
+- `GET /` : basic JSON greeting
+- `GET /health` : `{ status: "OK", database: "connected" | "disconnected" | ... }`
+- `GET /version` : returns `{ version }` from `package.json`
+- `GET /info` : returns `{ name, version, node, uptime }`
+- `GET /boom` : triggers an error to test the global error handler
 
 ### Internship Application API (Jira project SCRUM)
 
-Every entity exposes the same CRUD pattern: `GET /api/<entity>`, `GET /api/<entity>/:id`, `POST`, `PUT /:id` (partial update) and `DELETE /:id`. Errors are `{ error: true, message }` with 400 (invalid body), 404 (unknown id) or 409 (conflict).
+Every entity exposes the same CRUD pattern: `GET /api/<entity>`, `GET /api/<entity>/:id`, `POST`, `PUT /:id` (partial update) and `DELETE /:id`. Ids are MongoDB ObjectIds (24 hexadecimal characters); each document is returned with both `_id` and `id`. Errors are `{ error: true, message }` with 400 (invalid body), 404 (unknown id) or 409 (conflict).
 
 | Entity | Route | Epic | Extra |
 |---|---|---|---|
@@ -45,23 +58,46 @@ Every entity exposes the same CRUD pattern: `GET /api/<entity>`, `GET /api/<enti
 | Monitoring | `GET /api/monitoring/students` | SCRUM-10 School Monitoring (SCRUM-43) | read-only; `internshipStatus` = placed / applying / searching, computed from the applications; `?status=searching` lists students without an internship; `?program=` |
 | Metrics | `GET /api/metrics` | (DEVOPS-12, adapted in SCRUM-43) | uptime status + counts of students, students without internship, companies, offers and applications |
 
-The Postman collection is `postman/Internship Application API.postman_collection.json` (v2.1). Import it, start the API with `npm run dev`, then run the whole collection (in order: later requests reuse the ids created earlier).
+The Postman collection is `postman/Internship Application API.postman_collection.json` (v2.1). Run `npm run seed`, start the API with `npm run dev`, then run the whole collection in order (later requests reuse the ids created earlier). The seed uses fixed ids, e.g. DataNova is `c00000000000000000000001`.
 
-The hospital example (doctors, patients, appointments) used in the first lab sessions was replaced by this API in SCRUM-43; it remains in the git history (DEVOPS-9 to DEVOPS-16).
+---
 
-Lab 5 JavaScript exercises are in `js-practice.js`, plus `hospitalData.js` and `main.js` (run with `node js-practice.js` and `node main.js`).
+## Architecture (MVC)
 
-Routes are **auto-mounted** from `src/routes/auto/*.route.js` so each student can add a file without touching `src/app.js` (fewer merge conflicts).
+```
+src/
+  index.js              connects to MongoDB, then starts the HTTP server (not used by tests)
+  app.js                Express app: mounts the routes and the global error handler
+  db/
+    mongo.js            connectToDb() / getDb() / disconnectFromDb()
+    seedData.js         demo data (used by `npm run seed` and the integration tests)
+    seed.js             `npm run seed`
+  models/               Mongoose schemas, middleware and query helpers
+  controllers/          business logic, validation, responses
+  routes/               URL → controller mapping only, no logic
+  utils/                small pure helpers (validation, query text, views, metrics, errors)
+tests/
+  unit/                 pure functions and models, no database
+  integration/          Supertest requests through Express, controllers, Mongoose and MongoDB
+  helpers/testDb.js     connects to MONGO_URI_TEST and reloads the demo data before each test
+```
+
+| Model | Collection | Middleware | Query helpers |
+|---|---|---|---|
+| `Student` | `students` | `pre('validate')` trims skills and removes duplicates (case-insensitive); unique email → 409; delete refused while applications exist | `byProgram()`, `withSkill()` |
+| `Company` | `companies` | delete refused while offers exist | `inCity()` |
+| `Offer` | `offers` | `pre('save')` sets / clears `closedAt` when the status changes; delete refused while applications exist | `search()`, `filterBy()`, `open()` |
+| `Application` | `applications` | `pre('save')` sets / clears `decidedAt` when the recruiter decides; unique `{ studentId, offerId }` → 409 | `filterBy()`, `withDetails()` (populates student, offer and company) |
 
 ---
 
 ## Tests
 
-- **Integration tests** (Supertest) target HTTP endpoints in `test/*.test.js`.
-- **Unit tests** target internal logic in `test/unit/*.test.js`.
+- **Unit tests** (`tests/unit`): validation, query helpers, response views, internship status, error mapping, and the Mongoose schemas (validation and middleware run in memory with `doc.validate()`, query helpers checked with `query.getFilter()`). No database needed: `npm run test:unit`.
+- **Integration tests** (`tests/integration`): HTTP requests with Supertest through the whole stack down to MongoDB: `npm run test:integration`. They need `MONGO_URI_TEST`, and refuse to run on a database whose name does not end with `_test`, because they empty it before every test.
+- In CI, a `mongo:7` service container provides the test database, so no Atlas password is stored in GitHub.
 
-Coverage thresholds (Lines/Functions/Statements ≥ 80%, Branches ≥ 70%) are set in `package.json`.  
-If coverage drops below thresholds, CI fails and blocks the merge (quality gate).
+Coverage thresholds (lines, functions, branches, statements ≥ 80%) are set in `vitest.config.js`. If coverage drops below them, CI fails and blocks the merge.
 
 ---
 
@@ -77,41 +113,16 @@ If you install **GitHub for Jira**, issues will link automatically when the key 
 
 ## CI (GitHub Actions)
 
-A workflow is included at `.github/workflows/ci.yml` that runs on pushes and PRs to `main`:
-
-- Install Node and deps
-- `npm run lint`
-- `npm test -- --coverage`
-- Upload `coverage/` as an artifact
-
-> Badge (enable after first run):
->
-> ```md
-> ![CI](https://github.com/<org>/<repo>/actions/workflows/ci.yml/badge.svg)
-> ```
-
----
-
-## Project layout
-
-```
-src/
-  app.js          # Express app (auto-mount + global error handler)
-  index.js        # server entry (not used by tests)
-  routes/auto/    # students add *.route.js files here
-  utils/          # small testable helpers
-test/
-  *.test.js       # integration (HTTP) tests
-  unit/*.test.js  # pure unit tests
-```
+`.github/workflows/ci.yml` runs on pushes and PRs to `main`: starts a MongoDB container, installs the dependencies, runs `npm run lint`, then `npm run test:coverage`, and uploads `coverage/` as an artifact.
 
 ---
 
 ## Useful scripts
 
-- `npm run dev` – start dev server with nodemon
-- `npm test` – run all tests (Vitest)
-- `npm test -- --coverage` – with coverage
-- `npm run lint` – ESLint check
+- `npm run dev` : start the API with nodemon
+- `npm run seed` : reset the database named in `MONGO_URI` to the demo data
+- `npm test` / `npm run test:unit` / `npm run test:integration` : run the tests
+- `npm run test:coverage` : all tests with coverage
+- `npm run lint` : ESLint check
 
-Enjoy the lab!
+The hospital example of the first lab sessions (doctors, patients, appointments) remains in the git history (DEVOPS-9 to DEVOPS-16). Lab 5 JavaScript exercises are in `js-practice.js`, `hospitalData.js` and `main.js`.
