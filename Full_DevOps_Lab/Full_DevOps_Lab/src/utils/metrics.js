@@ -1,31 +1,23 @@
 /**
- * Builds the /api/metrics payload (DEVOPS-12, adapted to the Internship Application in SCRUM-43).
- * System stats + a status label from formatStatus (DEVOPS-8) + platform counts.
+ * Builds the /api/metrics payload (DEVOPS-12, adapted in SCRUM-43).
+ * System stats + a status label from formatStatus (DEVOPS-8). The platform
+ * counts come from the database and are passed in by the controller.
  */
 import { formatStatus } from './status.js'
-import { listStudents } from './students.js'
-import { listCompanies } from './companies.js'
-import { listOffers } from './offers.js'
-import { listApplications } from './applications.js'
-import { listStudentStatuses } from './monitoring.js'
-
-const countBy = (items, key, values) =>
-  Object.fromEntries(values.map(value => [value, items.filter(item => item[key] === value).length]))
 
 /** `uptimeSec` and `now` are parameters so unit tests can control them. */
-export function getMetrics (uptimeSec = process.uptime(), now = new Date()) {
+export function getMetrics (uptimeSec = process.uptime(), now = new Date(), platform = {}) {
   return {
     status: formatStatus(uptimeSec),
     uptimeSeconds: Math.round(uptimeSec),
     memoryMB: Math.round(process.memoryUsage().rss / 1024 / 1024),
     node: process.version,
     timestamp: now.toISOString(),
-    platform: {
-      students: listStudents().length,
-      studentsWithoutInternship: listStudentStatuses({ status: 'searching' }).length,
-      companies: listCompanies().length,
-      offers: countBy(listOffers(), 'status', ['open', 'closed']),
-      applications: countBy(listApplications(), 'status', ['pending', 'accepted', 'rejected'])
-    }
+    platform
   }
+}
+
+/** { open: 2, closed: 1 } from [{ _id: 'open', count: 2 }, { _id: 'closed', count: 1 }]. */
+export function countsByValue (groups, values) {
+  return Object.fromEntries(values.map(value => [value, groups.find(g => g._id === value)?.count ?? 0]))
 }
