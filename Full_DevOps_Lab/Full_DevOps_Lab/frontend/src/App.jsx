@@ -1,0 +1,32 @@
+﻿import { useEffect, useState } from 'react'
+import { BrowserRouter, Routes, Route, Link } from 'react-router-dom'
+import Header from './components/Header'
+import CompaniesPage from './pages/CompaniesPage'
+
+function App() {
+  const [message, setMessage] = useState('')
+
+  useEffect(() => {
+    fetch('/api')
+      .then((res) => res.json())
+      .then((data) => setMessage(data.message || JSON.stringify(data)))
+  }, [])
+
+  return (
+    <BrowserRouter>
+      <nav style={{ display: 'flex', gap: '1rem', marginBottom: '1rem' }}>
+        <Link to="/">Home</Link>
+        <Link to="/greeting">Greeting</Link>
+        <Link to="/companies">Companies</Link>
+      </nav>
+
+      <Routes>
+        <Route path="/" element={<Header />} />
+        <Route path="/greeting" element={<p>{message}</p>} />
+        <Route path="/companies" element={<CompaniesPage />} />
+      </Routes>
+    </BrowserRouter>
+  )
+}
+
+export default App
