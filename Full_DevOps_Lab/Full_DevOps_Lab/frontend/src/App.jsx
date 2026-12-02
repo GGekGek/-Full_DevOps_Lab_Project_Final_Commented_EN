@@ -5,6 +5,7 @@ import CompaniesPage from './pages/CompaniesPage'
 import StudentsPage from './pages/StudentsPage'
 import OffersPage from './pages/OffersPage'
 import ApplicationsPage from './pages/ApplicationsPage'
+import MonitoringPage from './pages/MonitoringPage'
 
 function App() {
   const [message, setMessage] = useState('')
@@ -24,6 +25,7 @@ function App() {
         <Link to="/students">Students</Link>
         <Link to="/offers">Offers</Link>
         <Link to="/applications">Applications</Link>
+        <Link to="/monitoring">Monitoring</Link>
       </nav>
 
       <Routes>
@@ -33,6 +35,7 @@ function App() {
         <Route path="/students" element={<StudentsPage />} />
         <Route path="/offers" element={<OffersPage />} />
         <Route path="/applications" element={<ApplicationsPage />} />
+        <Route path="/monitoring" element={<MonitoringPage />} />
       </Routes>
     </BrowserRouter>
   )
