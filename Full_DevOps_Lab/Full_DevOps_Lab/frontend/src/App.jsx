@@ -2,6 +2,7 @@
 import { BrowserRouter, Routes, Route, Link } from 'react-router-dom'
 import Header from './components/Header'
 import CompaniesPage from './pages/CompaniesPage'
+import StudentsPage from './pages/StudentsPage'
 
 function App() {
   const [message, setMessage] = useState('')
@@ -18,12 +19,14 @@ function App() {
         <Link to="/">Home</Link>
         <Link to="/greeting">Greeting</Link>
         <Link to="/companies">Companies</Link>
+        <Link to="/students">Students</Link>
       </nav>
 
       <Routes>
         <Route path="/" element={<Header />} />
         <Route path="/greeting" element={<p>{message}</p>} />
         <Route path="/companies" element={<CompaniesPage />} />
+        <Route path="/students" element={<StudentsPage />} />
       </Routes>
     </BrowserRouter>
   )
